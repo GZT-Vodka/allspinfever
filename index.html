@@ -801,7 +801,7 @@
                 <select id="pref-sel" aria-label="都道府県で絞り込み"></select>
               </div>
               <div class="chip-row" id="gen-chips" role="group" aria-label="機種で絞り込み"></div>
-              <div class="chip-row" id="status-chips" role="group" aria-label="稼働状況で絞り込み"></div>
+              <div class="chip-row" id="status-chips" role="group" aria-label="稼働状況で絞り込み（複数選択できます）"></div>
             </div>
             <p class="result-line" id="result-line" aria-live="polite"></p>
           </div>
@@ -943,7 +943,7 @@
         { key: "3", cls: "gen-3", name: "スピンフィーバー3 夢幻のオーケストラ", desc: "第3作。オーケストラをテーマに、センター筐体との連動プレイが特徴の現行世代。" },
         { key: "ピンク筐体", cls: "gen-pink", name: "ピンク筐体", desc: "ピンク色の特別な筐体。収録数はごくわずかで、見つけたら貴重な存在。" }
       ];
-      var state = { q: "", pref: "all", gen: "all", status: "all" };
+      var state = { q: "", pref: "all", gen: "all", statuses: [] };
 
       function esc(s) {
         return String(s == null ? "" : s)
@@ -1014,10 +1014,10 @@
         prefSel.innerHTML = opts.join("");
       })();
 
-      function buildChips(containerId, items, current, onPick) {
+      function buildChips(containerId, items, pressedKeys, onPick, label) {
         var el = document.getElementById(containerId);
-        el.innerHTML = items.map(function (it) {
-          return '<button type="button" class="chip" data-v="' + esc(it.key) + '" aria-pressed="' + (it.key === current ? "true" : "false") + '">' + esc(it.label) + "</button>";
+        el.innerHTML = (label ? '<span class="chip-label">' + esc(label) + "</span>" : "") + items.map(function (it) {
+          return '<button type="button" class="chip" data-v="' + esc(it.key) + '" aria-pressed="' + (pressedKeys.indexOf(it.key) !== -1 ? "true" : "false") + '">' + esc(it.label) + "</button>";
         }).join("");
         Array.prototype.forEach.call(el.querySelectorAll(".chip"), function (chip) {
           chip.addEventListener("click", function () { onPick(chip.getAttribute("data-v")); });
@@ -1026,9 +1026,21 @@
       var STATUS_ITEMS = [{ key: "all", label: "すべての状況" }].concat(
         Object.keys(STATUS).map(function (k) { return { key: k, label: STATUS[k] }; })
       );
+      function toggleStatus(v) {
+        if (v === "all") {
+          state.statuses = [];
+        } else {
+          var i = state.statuses.indexOf(v);
+          if (i === -1) state.statuses.push(v);
+          else state.statuses.splice(i, 1);
+        }
+        refreshChips(); render();
+      }
       function refreshChips() {
-        buildChips("gen-chips", GENS, state.gen, setGen);
-        buildChips("status-chips", STATUS_ITEMS, state.status, function (v) { state.status = v; refreshChips(); render(); });
+        buildChips("gen-chips", GENS, [state.gen], setGen, "機種");
+        buildChips("status-chips", STATUS_ITEMS,
+          state.statuses.length ? state.statuses : ["all"],
+          toggleStatus, "状況（複数選択可）");
       }
       function setGen(v) { state.gen = v; refreshChips(); render(); }
 
@@ -1050,7 +1062,7 @@
         if (state.q) n++;
         if (state.pref !== "all") n++;
         if (state.gen !== "all") n++;
-        if (state.status !== "all") n++;
+        n += state.statuses.length;
         var badge = document.getElementById("filter-badge");
         if (n > 0) {
           badge.textContent = n + "件の条件";
@@ -1063,7 +1075,7 @@
       /* ---------- Render ---------- */
       function matches(d) {
         if (state.gen !== "all" && d.g !== state.gen) return false;
-        if (state.status !== "all" && d.st !== state.status) return false;
+        if (state.statuses.length && state.statuses.indexOf(d.st) === -1) return false;
         if (state.pref !== "all" && groupOf(d) !== state.pref) return false;
         if (state.q) {
           var hay = (d.n + " " + (d.s || "") + " " + (d.m || "") + " " + d.p + " " +
@@ -1106,13 +1118,13 @@
       function render() {
         var list = STORES.filter(matches);
         updateFilterBadge();
-        var filtered = state.q || state.pref !== "all" || state.gen !== "all" || state.status !== "all";
+        var filtered = state.q || state.pref !== "all" || state.gen !== "all" || state.statuses.length;
         document.getElementById("result-line").innerHTML =
           "<b>" + list.length + "</b> 件を表示しています" +
           (filtered ? '<button type="button" class="clear-btn" id="clear-btn">絞り込みを解除</button>' : "");
         var clearBtn = document.getElementById("clear-btn");
         if (clearBtn) clearBtn.addEventListener("click", function () {
-          state = { q: "", pref: "all", gen: "all", status: "all" };
+          state = { q: "", pref: "all", gen: "all", statuses: [] };
           document.getElementById("q").value = "";
           prefSel.value = "all";
           refreshChips(); render();
